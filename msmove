@@ -78,7 +78,8 @@ class window(tk.Tk):
       self.pattnamevar = tk.StringVar()
       self.srcnamevar = tk.StringVar()
       self.destnamevar = tk.StringVar()
-      self.forceautockboxvar = tk.IntVar()
+      self.forceautoupvar = tk.IntVar()
+      self.forceautodownvar = tk.IntVar()
       self.forceckboxvar = tk.IntVar()
       self.autoselvar = tk.IntVar()
       self.showlessvar = tk.IntVar()
@@ -124,7 +125,7 @@ class window(tk.Tk):
       self.srclabel = Label(self, text="source:")
       self.srclabel.grid(row=row, column= 0, sticky='e')
       self.srcname = Label(self, width=40, textvar=self.srcnamevar)
-      self.srcname.grid(row=row, column=1, columnspan=2, sticky='w')
+      self.srcname.grid(row=row, column=1, sticky='ew')
 
 #Page control frame
       pgcontframe = ttk.Frame(self)
@@ -152,7 +153,7 @@ class window(tk.Tk):
       self.destlabel = Label(self, text="dest:")
       self.destlabel.grid(row=row, column= 0, sticky='e')
       self.destname = Entry(self, width=40, textvar=self.destnamevar)
-      self.destname.grid(row=row, column=1, columnspan=2, sticky='w')
+      self.destname.grid(row=row, column=1, sticky='ew')
       self.dobutton = Button(self, text="Move",width=4,command=self.movebutton)
       self.dobutton.grid(row=row,column=3)
       self.skipbutton = Button(self, text="Skip",width=4,command=self.dontmove)
@@ -181,14 +182,18 @@ class window(tk.Tk):
       self.forceyear.bind('<KeyRelease>', self.forcedate)
       forceframe.grid(row=row, column=1)
 
-      self.forceautockbox = ttk.Checkbutton(self, text='Autoincrement', 
-                                            variable=self.forceautockboxvar)
-      self.forceautockbox.state(['!selected'])
-      self.forceautockbox.grid(row=row, column=2)
-      self.forceckbox = ttk.Checkbutton(self, text='Use this as date', 
+      self.forceautodown = ttk.Checkbutton(self, text='Autodec', 
+                                            variable=self.forceautodownvar, command=self.clickdec)
+      self.forceautodown.state(['!selected'])
+      self.forceautodown.grid(row=row, column=2)
+      self.forceautoup = ttk.Checkbutton(self, text='Autoinc', 
+                                            variable=self.forceautoupvar, command=self.clickinc)
+      self.forceautoup.state(['!selected'])
+      self.forceautoup.grid(row=row, column=3)
+      self.forceckbox = ttk.Checkbutton(self, text='Force', 
                          variable=self.forceckboxvar, command=self.forcedate)
       self.forceckbox.state(['!selected'])
-      self.forceckbox.grid(row=row, column=3, columnspan=2)
+      self.forceckbox.grid(row=row, column=4, columnspan=2)
       row = row + 1
       self.sep1 = ttk.Separator(self,orient=tk.HORIZONTAL)
       self.sep1.grid(row=row, column=0, columnspan=5, sticky='ew')
@@ -232,17 +237,20 @@ class window(tk.Tk):
       self.idpattlabel = Label(self, text="id pattern:", anchor='e')
       self.idpattlabel.grid(row=row, column= 0, sticky='e')
       self.idpattname = Entry(self, width=45, textvar=self.idpattnamevar)
-      self.idpattname.grid(row=row, column=1, columnspan=4, sticky='w')
+      self.idpattname.grid(row=row, column=1, sticky='ew')
       self.idbutton = Button(self, text="Get",width=4,command=self.usermodidget)
-      self.idbutton.grid(row=row,column=4)
+      self.idbutton.grid(row=row,column=3)
       row = row + 1
       self.pattlabel = Label(self, text="rename pattern:", anchor='e')
       self.pattlabel.grid(row=row, column= 0, sticky='e')
       self.pattname = Entry(self, width=45, textvar=self.pattnamevar)
       self.pattname.bind('<KeyRelease>', self.forcedate)
-      self.pattname.grid(row=row, column=1, columnspan=4, sticky='w')
+      self.pattname.grid(row=row, column=1, sticky='ew')
       self.pattbutton = Button(self, text="Save",width=4,
                                command=self.savedirinfo)
+      self.pattbutton.grid(row=row,column=3)
+      self.pattbutton = Button(self, text="Reload",width=4,
+                               command=self.setdirlist)
       self.pattbutton.grid(row=row,column=4)
       row = row + 1
       self.dirlist=dirlistpanel(self, self.config)
@@ -277,7 +285,6 @@ class window(tk.Tk):
       print('auto')
       self.config.setautosel(self.autoselvar.get())
 ##      self.config.writeconfig()
-
 
 
 #worklist routines.
@@ -354,8 +361,10 @@ class window(tk.Tk):
          #clear source
       self.clearandgetnext()
       if self.forceckboxvar.get() == 1:
-         if self.forceautockboxvar.get() == 1:
+         if self.forceautoupvar.get() == 1:
             self.forcenext()
+         elif self.forceautodownvar.get() == 1:
+            self.forceprev()
 
 #delete button pressed
    def delete(self): 
@@ -401,6 +410,14 @@ class window(tk.Tk):
    def forcedate(*args):
       self = args[0]
       self.setdestfilename()
+
+   def clickinc(self):
+      if self.forceautodownvar.get():
+         self.forceautodownvar.set(False)
+
+   def clickdec(self):
+      if self.forceautoupvar.get():
+         self.forceautoupvar.set(False)
 
    def forcenext(self):
       if self.forcemonth.next():
