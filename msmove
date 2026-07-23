@@ -684,6 +684,8 @@ class dirlistpanel(tk.Frame):
       return i - 1
 
    def selectrow(self, row):  #row 0 based
+      if len(self.dirlist) == 0:
+         return
       if row < len(self.dirlist):
          full = os.path.join(self.topdir, self.dirlist[row])
          self.select_cb.setdestfilename()
@@ -706,10 +708,14 @@ class dirlistpanel(tk.Frame):
       self.select_cb.setpatterndisplay()
 
    def getselecteditem(self):
+      if len(self.list.curselection()) ==0:
+         return ""
       row = self.list.curselection()[0] #single select mode, and we always have something selected.
       return self.displaylist[row]
 
    def getselecteddir(self):
+      if len(self.list.curselection()) ==0:
+         return ""
       row = self.list.curselection()[0] #single select mode, and we always have something selected.
       full = os.path.join(self.topdir, self.dirlist[row])
       return full
