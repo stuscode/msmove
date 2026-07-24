@@ -17,6 +17,7 @@ import threading
 import time
 import tkinter as tk
 from tkinter import Button
+from tkinter import Checkbutton
 from tkinter import Entry
 from tkinter import filedialog
 from tkinter import Label
@@ -202,6 +203,9 @@ class window(tk.Tk):
       self.srcdirlab.grid(row=row, column=0)
       self.srcdirdis = Label(self, text=self.srcdir)
       self.srcdirdis.grid(row=row, column=1, columnspan=3, sticky='w')
+        #TODO: maybe make this all/new
+      self.srcdirsel = Checkbutton(self, text="All",width=4,command=self.swallnew)
+      self.srcdirsel.grid(row=row, column=3)
       self.srcdirsel = Button(self, text="Sel",width=4,command=self.picsrcdir)
       self.srcdirsel.grid(row=row, column=4)
       row = row + 1
@@ -326,6 +330,9 @@ class window(tk.Tk):
    def observer_end(self):
       self.observer.stop()
       self.observer.join()
+
+   def swallnew(self):  #toggle between all files and new files
+      self.worklist.switch()
 
    def picsrcdir(self):
       newdir = filedialog.askdirectory()
@@ -472,6 +479,9 @@ class window(tk.Tk):
          if self.autoselvar.get() == 1:
             self.guessbest()
          self.setdestfilename()
+      else:
+         self.srcnamevar.set("")
+         self.pdfp.clear()
 
    def unified_termination(self):
 #if one wants to ask if they are sure about exiting, then 
@@ -781,10 +791,19 @@ class dirlistpanel(tk.Frame):
 
 #manipulation routines return True if display should change
 class worklist():
-   wlist = []
+   list1 = [] #new files added since program started
+   list2 = [] #list of all files
+   wlist = list1
    position = 0
    lock = threading.Lock()
    
+   def switch(self): #toggle to other list
+      if wlist == list1:
+         wlist = list2
+      else:
+         wlist = list1
+      position = 0
+
    def add(self, entry):
       with self.lock:
          self.wlist.append(entry)
