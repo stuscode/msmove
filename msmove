@@ -30,6 +30,26 @@ import yaml
 
 DEFAULTRENAME='statement_%Y%m'
 PDFEXTENSIONS=('pdf','ps')
+#VIEWERMAP = {
+#                'pdfp'  : pdfpreview,
+#                'targzp': targzpreview,
+#                'tarp'  : targzpreview,
+#                'imagep': imagepreview
+#            }
+EXTENSIONMAP = {
+                'pdfp'  : ['pdf', 'ps'],
+                'targzp': ['tar.gz'],
+                'tarp'  : ['tar'],
+                'imagep': ['gif', 'jpg', 'jpeg', 'png', 'tiff', 'tif', 'svg', 'raw', 'cr2']
+               }
+
+def selectviewer(fname):
+   lf = fname.lower()
+   for viewer in list(EXTENSIONMAP):
+      for ext in EXTENSIONMAP[viewer]:
+         if lf.endswith(ext):
+            return viewer
+   return 'noviewer'
 
 #Create a style that allows big arrow buttons
 def setarrowstyle():
@@ -123,6 +143,7 @@ class window(tk.Tk):
       self.imageframe.rowconfigure(0, weight=1)
       self.imageframe.columnconfigure(0, weight=1)
       self.imageframe.grid(row=row,column=0,columnspan=5,sticky='nsew')
+#TODO: this needs to be done at load time with create or raise
       self.pdfp = pdfpreview(self.imageframe)
       self.pdfp.grid(row=0, column=0, sticky='nsew')
 ##      self.pdfp = pdfpreview(self)
@@ -504,6 +525,15 @@ class window(tk.Tk):
          #self.srcnamevar.set(os.path.basename(f))
          self.srcnamevar.set(f)
            #select viewer according to file type
+         selvar = selectviewer(f)
+         try:
+            vv = getattr(self, selvar)
+         except AttributeError:
+            exec(f"self.{selvar} = {selvar}review(self.imageframe)")
+         
+         vv = getattr(self, selvar)
+         vv.clear()
+
          lowerf = f.lower()
          for ext in PDFEXTENSIONS:
             if lowerf.endswith(ext):
@@ -623,6 +653,11 @@ class scrollable_frame(tk.Frame):
    def setfile(self, file):
       self.canvas.setfile(file)
 
+class targzpreview(tk.Frame):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
 
 class pdfpreview(tk.Frame):
    def __init__(self, c):
