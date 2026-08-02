@@ -30,6 +30,8 @@ import yaml
 
 DEFAULTRENAME='statement_%Y%m'
 INTERESTINGEXTENSIONS=('pdf','ps')
+PDFEXTENSIONS=('pdf','ps')
+GRAPHICSFILEEXT=('gif','pbm','pnm')#TODO Add to these
 
 #Create a style that allows big arrow buttons
 def setarrowstyle():
@@ -475,7 +477,11 @@ class window(tk.Tk):
       if self.worklist.isempty() == False:
          f = self.worklist.current()
          self.srcnamevar.set(os.path.basename(f))
-         self.pdfp.setfile(f)
+         lowerdest = f.lower()
+         for ext in PDFEXTENSIONS:
+            if lowerdest.endswith(ext):
+               self.pdfp.setfile(f)
+               break
          if self.autoselvar.get() == 1:
             self.guessbest()
          self.setdestfilename()
@@ -791,17 +797,26 @@ class dirlistpanel(tk.Frame):
 
 #manipulation routines return True if display should change
 class worklist():
-   list1 = [] #new files added since program started
-   list2 = [] #list of all files
-   wlist = list1
+   self.list1 = [] #new files added since program started
+   self.list2 = [] #list of all files
+   self.wlist = self.list1
    position = 0
    lock = threading.Lock()
+
+   def get_creation_time(entry):
+      return entry.stat().st_ctime
+
+   def newdir(self, directory):
+     with os.scandir(directory) as entries:
+        sorted_entries = sorted(entries, key=get_creation_time)
+        sorted_items = [entry.name for entry in sorted_entries]
+     self.list2 = sorted_items
    
    def switch(self): #toggle to other list
-      if wlist == list1:
-         wlist = list2
+      if self.wlist == self.list1:
+         self.wlist = self.list2
       else:
-         wlist = list1
+         self.wlist = self.list1
       position = 0
 
    def add(self, entry):
@@ -860,10 +875,11 @@ class eventhandle(watchdog.events.FileSystemEventHandler):
    def on_moved(self, event):
       dest = event.dest_path
       lowerdest = dest.lower()
-      for ext in INTERESTINGEXTENSIONS:
-         if lowerdest.endswith(ext):
-            self.ourclass.addtoworklist(dest)
-            break
+      self.ourclass.addtoworklist(dest) #add everything now
+#      for ext in INTERESTINGEXTENSIONS:
+#         if lowerdest.endswith(ext):
+#            self.ourclass.addtoworklist(dest)
+#            break
 
 
 class sighandle():
