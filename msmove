@@ -40,6 +40,7 @@ EXTENSIONMAP = {
                 'pdfp'  : ['pdf', 'ps'],
                 'targzp': ['tar.gz'],
                 'tarp'  : ['tar'],
+                'txtp'  : ['txt'],
                 'imagep': ['gif', 'jpg', 'jpeg', 'png', 'tiff', 'tif', 'svg', 'raw', 'cr2']
                }
 
@@ -49,7 +50,7 @@ def selectviewer(fname):
       for ext in EXTENSIONMAP[viewer]:
          if lf.endswith(ext):
             return viewer
-   return 'noviewer'
+   return 'nonep'
 
 #Create a style that allows big arrow buttons
 def setarrowstyle():
@@ -622,36 +623,60 @@ class yearsel(tk.Entry):
 
 
 
-#scrollable container for a canvas that implements
-#resize_canvas, clear, and setfile
-class scrollable_frame(tk.Frame):
-   def __init__(self, c, canvas):
+###scrollable container for a canvas that implements
+###resize_canvas, clear, and setfile
+##class scrollable_frame(tk.Frame):
+##   def __init__(self, c, canvas):
+##      super().__init__(c)
+##      self.canvas = canvas
+#      self.grid_rowconfigure(0,weight=1)
+#      self.grid_columnconfigure(0,weight=1)
+#      self.canvas.grid(row=0,column=0,sticky='nsew')
+#      self.vscroll = ttk.Scrollbar(self,orient=tk.VERTICAL,
+#                                   command=self.canvas.yview)
+#      self.canvas['yscrollcommand'] = self.vscroll.set
+#      self.vscroll.grid(row=0,column=1,sticky='ns')
+#      self.hscroll = ttk.Scrollbar(self,orient=tk.HORIZONTAL,
+#                                   command=self.canvas.xview)
+#      self.canvas['xscrollcommand'] = self.hscroll.set
+#      self.hscroll.grid(row=1,column=0,sticky='ew')
+#      self.clear()
+#      self.canvas.bind("<MouseWheel>", on_mousewheel)
+#      self.canvas.bind("<Button-4>", lambda event: self.canvas.yview_scroll(-1, "units"))
+#      self.canvas.bind("<Button-5>", lambda event: self.canvas.yview_scroll(1, "units"))
+#      self.canvas.bind("<Configure>", self.resize_canvas)
+#   def resize_canvas(self, e):
+#      self.canvas.resize_canvas(e)
+#
+#   def clear(self):
+#      self.canvas.clear()
+#
+#   def setfile(self, file):
+#      self.canvas.setfile(file)
+
+class nonepreview(tk.Frame):
+   def __init__(self, c):
       super().__init__(c)
-      self.canvas = canvas
       self.grid_rowconfigure(0,weight=1)
       self.grid_columnconfigure(0,weight=1)
-      self.canvas.grid(row=0,column=0,sticky='nsew')
-      self.vscroll = ttk.Scrollbar(self,orient=tk.VERTICAL,
-                                   command=self.canvas.yview)
-      self.canvas['yscrollcommand'] = self.vscroll.set
-      self.vscroll.grid(row=0,column=1,sticky='ns')
-      self.hscroll = ttk.Scrollbar(self,orient=tk.HORIZONTAL,
-                                   command=self.canvas.xview)
-      self.canvas['xscrollcommand'] = self.hscroll.set
-      self.hscroll.grid(row=1,column=0,sticky='ew')
-      self.clear()
-      self.canvas.bind("<MouseWheel>", on_mousewheel)
-      self.canvas.bind("<Button-4>", lambda event: self.canvas.yview_scroll(-1, "units"))
-      self.canvas.bind("<Button-5>", lambda event: self.canvas.yview_scroll(1, "units"))
-      self.canvas.bind("<Configure>", self.resize_canvas)
-   def resize_canvas(self, e):
-      self.canvas.resize_canvas(e)
 
-   def clear(self):
-      self.canvas.clear()
+class imagepreview(tk.Frame):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
 
-   def setfile(self, file):
-      self.canvas.setfile(file)
+class textpreview(tk.Frame):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+
+class tarpreview(tk.Frame):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
 
 class targzpreview(tk.Frame):
    def __init__(self, c):
