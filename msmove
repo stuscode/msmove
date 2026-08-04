@@ -335,7 +335,6 @@ class window(tk.Tk):
 
 #TODO: set up auto selection of destination
    def toggleauto(self):
-      print('auto')
       self.config.setautosel(self.autoselvar.get())
 ##      self.config.writeconfig()
 
@@ -549,7 +548,6 @@ class window(tk.Tk):
          self.srcnamevar.set(f)
            #select viewer according to file type
          selvar = selectviewer(f)
-         print(selvar)
          try:
             vv = getattr(self, selvar)
          except AttributeError:
@@ -734,6 +732,7 @@ class ScrollText(tk.Frame):
 
    def resize_text(self, e):
       print("does resize_text need to do anything?")
+      return
 
 #Previewers
 class noviewerpreview(ScrollText):
@@ -743,7 +742,6 @@ class noviewerpreview(ScrollText):
       self.grid_columnconfigure(0,weight=1)
 
    def setfile(self, f):
-      print(f)
       self.text.insert("1.0", f)
 
 class imagepreview(ScrollCanvas):
