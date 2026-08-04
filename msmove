@@ -10,9 +10,11 @@ import os
 import pathlib
 import PIL.Image
 import PIL.ImageTk
+import pycdlib
 #from PIL import Image, ImageTk
 import shutil
 import signal
+import tarfile
 import threading
 import time
 import tkinter as tk
@@ -38,10 +40,33 @@ PDFEXTENSIONS=('pdf','ps')
 #            }
 EXTENSIONMAP = {
                 'pdfp'  : ['pdf', 'ps'],
-                'targzp': ['tar.gz'],
-                'tarp'  : ['tar'],
-                'txtp'  : ['txt'],
-                'imagep': ['gif', 'jpg', 'jpeg', 'png', 'tiff', 'tif', 'svg', 'raw', 'cr2']
+                'tarp'  : ['tar', 'tar.gz', 'tar.bz2'],
+                'textp' : ['txt'],
+                'isop'  : ['iso'],
+                'imagep': [ ".bmp", ".dib", ".dds", ".eps", ".ps", ".gif", 
+    ".icns", ".ico", ".jpg", ".jpeg", ".jpe", ".jfif", ".mpo", ".jp2", 
+    ".j2k", ".jpc", ".jpf", ".jpx", ".msp", ".pcx", ".png", ".apng", 
+    ".pbm", ".pgm", ".ppm", ".pnm", ".sgi", ".rgb", ".rgba", ".bw", 
+    ".tga", ".icb", ".vda", ".vst", ".tif", ".tiff", ".webp", ".xbm", 
+    ".cur", ".dcx", ".fits", ".fit", ".fli", ".flc", ".fpx", ".gbr", 
+    ".gd", ".imt", ".pcd", ".psd", ".qoi", ".wal", ".wmf", ".emf"],
+                'cr2p' : [
+    "cr2", "cr3", "crw",       # Canon
+    "nef", "nrw",              # Nikon
+    "arw", "srf", "sr2",       # Sony
+    "dng",                     # Adobe Digital Negative
+    "raf",                     # Fujifilm
+    "rw2", "rw1",              # Panasonic
+    "orf", "ori",              # Olympus / OM System
+    "pef",                     # Pentax
+    "3fr", "fff",              # Hasselblad
+    "iiq",                     # Phase One
+    "mos",                     # Leaf
+    "dcr", "kdc", "k25",       # Kodak
+    "x3f",                     # Sigma
+    "gpr",                     # GoPro
+    "cine"                     # Phantom
+]
                }
 
 def selectviewer(fname):
@@ -85,8 +110,6 @@ def setarrowstyle():
 class window(tk.Tk):
    def __init__(self, srcdir, destdirtree, config):
       super().__init__()
-#      ico = PIL.Image.open('file-move-icon.png')
-#      photo = PIL.ImageTk.PhotoImage(ico)
       self.winvarcreate(srcdir, destdirtree, config) #all the window variables
       self.style = setarrowstyle()
       data = base64.b64decode(icon64)
@@ -144,11 +167,6 @@ class window(tk.Tk):
       self.imageframe.rowconfigure(0, weight=1)
       self.imageframe.columnconfigure(0, weight=1)
       self.imageframe.grid(row=row,column=0,columnspan=5,sticky='nsew')
-#TODO: this needs to be done at load time with create or raise
-      self.pdfp = pdfpreview(self.imageframe)
-      self.pdfp.grid(row=0, column=0, sticky='nsew')
-##      self.pdfp = pdfpreview(self)
-##      self.pdfp.grid(row=row,column=0,columnspan=5,sticky='nsew')
       row = row + 1
       self.sep1 = ttk.Separator(self,orient=tk.HORIZONTAL)
       self.sep1.grid(row=row, column=0, columnspan=5, sticky='ew')
@@ -425,7 +443,10 @@ class window(tk.Tk):
       ans = messagebox.askyesno(title='Confirm Delete', 
                                 message = 'Really Delete?')
       if ans == True:
-         pathlib.Path.unlink(self.worklist.current())
+         try:
+            pathlib.Path.unlink(self.worklist.current())
+         except FileNotFoundError:
+            pass
          self.dontmove()
 
 #called when move button pressed
@@ -513,33 +534,38 @@ class window(tk.Tk):
    def clearandgetnext(self):
       self.srcnamevar.set("")
       self.delcurfromworklist()
-      self.pdfp.clear()
+#TODO: does a clear need to happen here?  I don't think so.
+#      self.pdfp.clear()
       self.setdestfilename() #reset from pattern
            #get next file or wait
       self.loadworkfile()
 
 
    def loadworkfile(self): #eventually use selected index in array
-      self.pdfp.clear()  #for now always clear pdf window.  TODO only if pdf is displayed
+#      self.pdfp.clear()  #for now always clear pdf window.  TODO only if pdf is displayed
       if self.worklist.isempty() == False:
          f = self.worklist.current()
          #self.srcnamevar.set(os.path.basename(f))
          self.srcnamevar.set(f)
            #select viewer according to file type
          selvar = selectviewer(f)
+         print(selvar)
          try:
             vv = getattr(self, selvar)
          except AttributeError:
             exec(f"self.{selvar} = {selvar}review(self.imageframe)")
-         
-         vv = getattr(self, selvar)
-         vv.clear()
+            vv = getattr(self, selvar)
+            vv.grid(row=0, column=0, sticky="nsew")
 
-         lowerf = f.lower()
-         for ext in PDFEXTENSIONS:
-            if lowerf.endswith(ext):
-               self.pdfp.setfile(f)
-               break
+         vv.tkraise()
+         vv.clear()
+         vv.setfile(f)
+
+#         lowerf = f.lower()
+#         for ext in PDFEXTENSIONS:
+#            if lowerf.endswith(ext):
+#               self.pdfp.setfile(f)
+#               break
          if self.autoselvar.get() == 1:
             self.guessbest()
          self.setdestfilename()
@@ -550,7 +576,7 @@ class window(tk.Tk):
 #if one wants to ask if they are sure about exiting, then 
 #checking self.work.empty() and also whether we are displaying a file
 #TODO: Change to check that worklist is empty
-      if self.worklist.isempty() == False:
+      if self.worklist.isdone() == False:
          ans = messagebox.askyesno(title='Exit with work', 
                                    message = 'Work remains, really exit?')
          if ans == False:
@@ -654,40 +680,8 @@ class yearsel(tk.Entry):
 #   def setfile(self, file):
 #      self.canvas.setfile(file)
 
-class nonepreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-class imagepreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-class textpreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-   def clear(self):
-      self.tb.delete("1.0", tk.END)
-
-class tarpreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-class targzpreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-class ScrollFrame(tk.Frame):
+#Frame to put canvas based previewers in
+class ScrollCanvas(tk.Frame):
    def __init__(self, c):
       super().__init__(c)
       self.grid_rowconfigure(0,weight=1)
@@ -713,7 +707,140 @@ class ScrollFrame(tk.Frame):
    def resize_canvas(self, e):
       self.canvas.resize_canvas(e)
 
-class pdfpreview(ScrollFrame):
+#Frame to put text based previewers in
+class ScrollText(tk.Frame):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+      self.text = tk.Text(self)
+      self.text.grid(row=0,column=0,sticky='nsew')
+      self.vscroll = ttk.Scrollbar(self,orient=tk.VERTICAL,
+                                   command=self.text.yview)
+      self.text['yscrollcommand'] = self.vscroll.set
+      self.vscroll.grid(row=0,column=1,sticky='ns')
+      self.hscroll = ttk.Scrollbar(self,orient=tk.HORIZONTAL,
+                                   command=self.text.xview)
+      self.text['xscrollcommand'] = self.hscroll.set
+      self.hscroll.grid(row=1,column=0,sticky='ew')
+      self.clear()
+      self.text.bind("<MouseWheel>", on_mousewheel)
+      self.text.bind("<Button-4>", lambda event: self.text.yview_scroll(-1, "units"))
+      self.text.bind("<Button-5>", lambda event: self.text.yview_scroll(1, "units"))
+      self.text.bind("<Configure>", self.resize_text)
+
+   def clear(self):
+      self.text.delete("1.0", tk.END)
+
+   def resize_text(self, e):
+      print("does resize_text need to do anything?")
+
+#Previewers
+class noviewerpreview(ScrollText):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+
+   def setfile(self, f):
+      print(f)
+      self.text.insert("1.0", f)
+
+class imagepreview(ScrollCanvas):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+   def setfile(self, f):
+      pi = PIL.Image.open(f)
+      tki = PIL.ImageTk.PhotoImage(pi)
+      self.canvas.image = tki
+      self.canvas.create_image(0, 0, anchor=tk.NW, image=tki)
+
+class cr2preview(ScrollCanvas):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+   def setfile(self, f):
+      with rawpy.imread(f) as raw:
+         rawarray = raw.postprocess()
+      pi = PIL.Image.fromarray(rawarray)
+      tki = PIL.ImageTk.PhotoImage(pi)
+##tki = pi.resize(pi.width//4, pip.height//4), PIL.Image.Resampling.LANCZOS)
+      self.canvas.image = tki
+      self.canvas.create_image(0, 0, anchor=tk.NW, image=tki)
+
+class crwpreview(ScrollCanvas):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+   def setfile(self, f):
+      pi = PIL.Image.open(f)
+      tki = PIL.ImageTk.PhotoImage(pi)
+      self.canvas.image = tki
+      self.canvas.create_image(0, 0, anchor=tk.NW, image=tki)
+
+class textpreview(ScrollText):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+   def setfile(self, f):
+      with open (f, 'r') as file:
+         for l in file:
+            self.text.insert(tk.END, l)
+
+class isopreview(ScrollText):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+   def setfile(self, f):
+      self.isofile = pycdlib.PyCdlib()
+      self.isofile.open(f)
+      for d, dirs, files in self.isofile.walk(iso_path='/'):
+         for dd in dirs:
+            self.text.insert(tk.END, f"[DIR]  {d}/{dd}\n")
+         for ff in files:
+            self.text.insert(tk.END, f"[FILE] {d}/{ff}\n")
+#      children = self.isofile.list_children(iso_path='/')
+#      for c in children:
+#         #name = c.file_identifier.decode('utf-i', errors='ignore')
+#         name = c.file_identifier
+#         if name in ('\x00', '\x01'):
+#            continue
+#         if c.is_dir():
+#            self.text.insert(tk.END, "[DIR]  ")
+#         else:
+#            self.text.insert(tk.END, "[FILE] ")
+#         self.text.insert(tk.END, name)
+#         self.text.insert(tk.END, '\n')
+
+
+#TODO: create separate thread to extract names and pass back to write
+#into text widget.  for tar files that are huge, or specifically are
+#huge with only one or very few files
+#Also: stop this thread when leaving, moving, or deleting the file
+class tarpreview(ScrollText):
+   def __init__(self, c):
+      super().__init__(c)
+      self.grid_rowconfigure(0,weight=1)
+      self.grid_columnconfigure(0,weight=1)
+   def setfile(self, f):
+      with tarfile.open(f, "r:*") as tf:
+         count = 0
+         for member in tf:
+            self.text.insert(tk.END, member.name)
+            self.text.insert(tk.END, '\n')
+            count = count + 1
+            if count > 100:
+               self.text.insert(tk.END, "listing truncated")
+               break
+
+
+class pdfpreview(ScrollCanvas):
    def __init__(self, c):
       super().__init__(c)
 
@@ -762,13 +889,6 @@ class pdfpreview(ScrollFrame):
 
    def resize_canvas(self, e):
       self.setpages(e.width-2, e.height-2) #-2 for border
-
-class noviewerpreview(ScrollFrame):
-   def __init__(self, c):
-      super().__init__(c)
-
-   def clear(self):
-      self.canvas.delete('all')
 
 class dirlistpanel(tk.Frame):
    def __init__(self, c, config):
@@ -985,9 +1105,9 @@ class worklist():
            #remove from other list also
          e = self.wlist[self.position-1]
          if e in self.list1:
-            list1.remove(e)
+            self.list1.remove(e)
          if e in self.list2:
-            list2.remove(e)
+            self.list2.remove(e)
          if self.position > len(self.wlist):
             self.position = len(self.wlist)
          return True
@@ -1007,6 +1127,13 @@ class worklist():
             return True
          else:
             return False
+
+       #only check if added file list is empty
+   def isdone(self):
+      if len(self.list1) == 0:
+         return True
+      else:
+         return False
 
    def isempty(self):
       if self.position == 0:
@@ -1037,12 +1164,14 @@ class eventhandle(watchdog.events.FileSystemEventHandler):
 #      lowerdest = dest.lower()
 #      for ext in PDFEXTENSIONS:
 #         if lowerdest.endswith(ext):
-      print('moved '+dest)
-      self.ourclass.addtoworklist(dest)
+##      print('moved '+dest)
+#TODO: WARNING this is tailored to firefox that puts .part at end during download
+      if not lowerdest.endswith("part"):
+         self.ourclass.addtoworklist(dest)
 #         break
    def on_created(self, event):
       dest = event.src_path
-      print('created '+dest)
+##      print('created '+dest)
 
 
 class sighandle():
