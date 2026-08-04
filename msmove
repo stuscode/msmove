@@ -50,7 +50,7 @@ def selectviewer(fname):
       for ext in EXTENSIONMAP[viewer]:
          if lf.endswith(ext):
             return viewer
-   return 'nonep'
+   return 'noviewerp'
 
 #Create a style that allows big arrow buttons
 def setarrowstyle():
@@ -687,7 +687,7 @@ class targzpreview(tk.Frame):
       self.grid_rowconfigure(0,weight=1)
       self.grid_columnconfigure(0,weight=1)
 
-class pdfpreview(tk.Frame):
+class ScrollFrame(tk.Frame):
    def __init__(self, c):
       super().__init__(c)
       self.grid_rowconfigure(0,weight=1)
@@ -707,6 +707,15 @@ class pdfpreview(tk.Frame):
       self.canvas.bind("<Button-4>", lambda event: self.canvas.yview_scroll(-1, "units"))
       self.canvas.bind("<Button-5>", lambda event: self.canvas.yview_scroll(1, "units"))
       self.canvas.bind("<Configure>", self.resize_canvas)
+
+   def clear(self):
+      self.canvas.delete('all')
+   def resize_canvas(self, e):
+      self.canvas.resize_canvas(e)
+
+class pdfpreview(ScrollFrame):
+   def __init__(self, c):
+      super().__init__(c)
 
    def clear(self):
       self.canvas.delete('all')
@@ -754,6 +763,12 @@ class pdfpreview(tk.Frame):
    def resize_canvas(self, e):
       self.setpages(e.width-2, e.height-2) #-2 for border
 
+class noviewerpreview(ScrollFrame):
+   def __init__(self, c):
+      super().__init__(c)
+
+   def clear(self):
+      self.canvas.delete('all')
 
 class dirlistpanel(tk.Frame):
    def __init__(self, c, config):
@@ -969,9 +984,9 @@ class worklist():
       with self.lock:
            #remove from other list also
          e = self.wlist[self.position-1]
-         if e in list1:
+         if e in self.list1:
             list1.remove(e)
-         if e in list2:
+         if e in self.list2:
             list2.remove(e)
          if self.position > len(self.wlist):
             self.position = len(self.wlist)
