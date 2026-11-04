@@ -187,7 +187,7 @@ class window(tk.Tk):
       self.destname.grid(row=row, column=1, sticky='ew')
       self.dobutton = Button(self, text="Move",width=4,command=self.movebutton)
       self.dobutton.grid(row=row,column=3)
-      self.skipbutton = Button(self, text="Skip",width=4,command=self.dontmove)
+      self.skipbutton = Button(self, text="Undo",width=4,command=self.dontmove)
       self.skipbutton.grid(row=row,column=4)
       row = row + 1
       self.sep1 = ttk.Separator(self,orient=tk.HORIZONTAL)
@@ -395,6 +395,12 @@ class window(tk.Tk):
          self.setdirlist()
 
 #Button controls for source file.  Delete, Move, Skip
+
+#unmove the last moved file
+   def undo(self):
+      self.clearandgetnext()
+
+      
 #skip button, and also called by delete button processing
    def dontmove(self):
            #get next file or wait
