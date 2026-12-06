@@ -28,21 +28,30 @@ import watchdog.events
 import watchdog.observers
 import yaml
 
-DEFAULTRENAME='statement_%Y%m'
-PDFEXTENSIONS=('pdf','ps')
-#VIEWERMAP = {
-#                'pdfp'  : pdfpreview,
-#                'targzp': targzpreview,
-#                'tarp'  : targzpreview,
-#                'imagep': imagepreview
-#            }
-EXTENSIONMAP = {
-                'pdfp'  : ['pdf', 'ps'],
-                'targzp': ['tar.gz'],
-                'tarp'  : ['tar'],
-                'txtp'  : ['txt'],
-                'imagep': ['gif', 'jpg', 'jpeg', 'png', 'tiff', 'tif', 'svg', 'raw', 'cr2']
-               }
+#called first thing from main()
+def initglobals():
+   global DEFAULTRENAME, PDFEXTENSIONS, EXTENSIONMAP
+   DEFAULTRENAME='statement_%Y%m'
+   PDFEXTENSIONS=('pdf','ps')
+      #from evvytools.com/lists/programming-extensions
+   programming_language_extensions=['vhd', 'asm', 's', 'sql', 'html', 'htm', 
+      'css', 'scss', 'sass', 'less', 'xml', 'json', 'yaml', 'yml', 'toml', 
+      'ini', 'cfg', 'conf', 'env', 'csv', 'tsv', 'md', 'rst', 'tex', 'sh', 
+      'bash', 'zsh', 'ps1', 'bat', 'cmd', 'dockerfile', 'tf', 'hcl', 'proto', 
+      'graphql', 'gql', 'vue', 'svelte', 'astro', 'wasm', 'wat', 'sol', 'zig', 
+      'nim', 'jl', 'groovy', 'coffee', 'pug', 'jade', 'ejs', 'hbs']
+   programming_language_extensions.extend(['txt', 'htm', 'html'])
+   EXTENSIONMAP = {
+       pdfpreview  : ['pdf', 'ps'],
+       tarpreview  : ['tar', 'tar.gz', 'tar.bz2', 'tar.Z', 'tar.xz', 'txz', 
+                      'tgz', 'zip', 'zipx', 'rar', '7z', '.ar', '.cpio', 
+                      '.iso', 's7z', 'rpm', '.jar' ],
+       txtpreview  : programming_language_extensions,
+       moviepreview: ['mp4', 'mov', 'avi', 'wmv', 'flv', 'webm', 'mkv', 
+                      'ogv', 'vob', 'qt'],
+       imagepreview: ['gif', 'jpg', 'jpeg', 'png', 'tiff', 'tif', 'svg', 
+                      'raw', 'cr2']
+                  }
 
 def selectviewer(fname):
    lf = fname.lower()
@@ -50,7 +59,7 @@ def selectviewer(fname):
       for ext in EXTENSIONMAP[viewer]:
          if lf.endswith(ext):
             return viewer
-   return 'noviewerp'
+   return nonepreview
 
 #Create a style that allows big arrow buttons
 def setarrowstyle():
@@ -144,11 +153,8 @@ class window(tk.Tk):
       self.imageframe.rowconfigure(0, weight=1)
       self.imageframe.columnconfigure(0, weight=1)
       self.imageframe.grid(row=row,column=0,columnspan=5,sticky='nsew')
-#TODO: this needs to be done at load time with create or raise
-      self.pdfp = pdfpreview(self.imageframe)
-      self.pdfp.grid(row=0, column=0, sticky='nsew')
-##      self.pdfp = pdfpreview(self)
-##      self.pdfp.grid(row=row,column=0,columnspan=5,sticky='nsew')
+      self.currentlydisplayed = None
+      workitem.parentframe = self.imageframe #set parent for all displayframes
       row = row + 1
       self.sep1 = ttk.Separator(self,orient=tk.HORIZONTAL)
       self.sep1.grid(row=row, column=0, columnspan=5, sticky='ew')
@@ -324,7 +330,7 @@ class window(tk.Tk):
 
 #worklist routines.
    def addtoworklist(self, n):
-      if self.worklist.add(n):
+      if self.worklist.add(workitem(n)):
          self.setworklistposdisplay()
          self.loadworkfile()
       self.setworklistsizedisplay()
@@ -352,8 +358,7 @@ class window(tk.Tk):
 
    def observer_start(self):
       self.observer = watchdog.observers.Observer()
-      event_handler = eventhandle()
-      event_handler.setclass(self)
+      event_handler = eventhandle(self)
       self.observer.schedule(event_handler, self.srcdir, recursive = False)
       self.observer.start()
 
@@ -370,7 +375,7 @@ class window(tk.Tk):
          findateorder = sorted((f for f in d.iterdir() if f.is_file()), 
                               key=lambda x: x.stat().st_mtime, reverse=True)
          for f in findateorder:
-            self.worklist.addtoall(str(f))
+            self.worklist.addtoall(workitem(str(f)))
 
    def swallnew(self):  #toggle between all files and new files
          #switch the worklist
@@ -431,7 +436,7 @@ class window(tk.Tk):
       ans = messagebox.askyesno(title='Confirm Delete', 
                                 message = 'Really Delete?')
       if ans == True:
-         pathlib.Path.unlink(self.worklist.current())
+         pathlib.Path.unlink(self.worklist.current().filename)
          self.dontmove()
 
 #called when move button pressed
@@ -519,38 +524,25 @@ class window(tk.Tk):
    def clearandgetnext(self):
       self.srcnamevar.set("")
       self.delcurfromworklist()
-      self.pdfp.clear()
+#      self.pdfp.clear()
       self.setdestfilename() #reset from pattern
            #get next file or wait
       self.loadworkfile()
 
 
+#undisplay the prior displayed file, and display the current one.
    def loadworkfile(self): #eventually use selected index in array
-      self.pdfp.clear()  #for now always clear pdf window.  TODO only if pdf is displayed
+      if self.currentlydisplayed != None:
+         self.currentlydisplayed.frame.grid_remove()
       if self.worklist.isempty() == False:
-         f = self.worklist.current()
-         #self.srcnamevar.set(os.path.basename(f))
-         self.srcnamevar.set(f)
-           #select viewer according to file type
-         selvar = selectviewer(f)
-         try:
-            vv = getattr(self, selvar)
-         except AttributeError:
-            exec(f"self.{selvar} = {selvar}review(self.imageframe)")
-         
-         vv = getattr(self, selvar)
-         vv.clear()
-
-         lowerf = f.lower()
-         for ext in PDFEXTENSIONS:
-            if lowerf.endswith(ext):
-               self.pdfp.setfile(f)
-               break
-         if self.autoselvar.get() == 1:
-            self.guessbest()
-         self.setdestfilename()
-      else:
-         self.srcnamevar.set("")
+         item = self.worklist.current()
+         self.currentlydisplayed = item
+         frame = item.getframe() #will  make frame if it hasn't yet
+         frame.grid_rowconfigure(0,weight=1)
+         frame.grid_columnconfigure(0,weight=1)
+         frame.grid(row=0, column=0, sticky="nsew") #display it
+            #set srcnamevar display
+         self.srcnamevar.set(os.path.basename(item.filename))
 
    def unified_termination(self):
 #if one wants to ask if they are sure about exiting, then 
@@ -660,36 +652,6 @@ class yearsel(tk.Entry):
 #   def setfile(self, file):
 #      self.canvas.setfile(file)
 
-class nonepreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-class imagepreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-class textpreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-class tarpreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
-class targzpreview(tk.Frame):
-   def __init__(self, c):
-      super().__init__(c)
-      self.grid_rowconfigure(0,weight=1)
-      self.grid_columnconfigure(0,weight=1)
-
 class ScrollFrame(tk.Frame):
    def __init__(self, c):
       super().__init__(c)
@@ -716,10 +678,39 @@ class ScrollFrame(tk.Frame):
    def resize_canvas(self, e):
       self.canvas.resize_canvas(e)
 
-class pdfpreview(ScrollFrame):
-   def __init__(self, c):
+
+class nonepreview(tk.Frame):
+   def __init__(self, c, f):
       super().__init__(c)
 
+#look into using opencv for this
+class imagepreview(tk.Frame):
+   def __init__(self, c, f):
+      super().__init__(c)
+
+class txtpreview(tk.Frame):
+   def __init__(self, c, f):
+      super().__init__(c)
+
+#opencv
+class moviepreview(tk.Frame):
+   def __init__(self, c, f):
+      super().__init__(c)
+
+#display list of files in the archive
+#also do compressed tar files
+class tarpreview(tk.Frame):
+   def __init__(self, c, f):
+      super().__init__(c)
+
+class pdfpreview(ScrollFrame):
+   def __init__(self, c, f):
+      super().__init__(c)
+#TODO: change this around with pagination and don't render pages until asked for
+      self.filename = f
+      self.setfile(f)
+
+#the class instance used to be used for all files, now it is one instance per file and this is not used.   keeping it for reference as something might change
    def clear(self):
       self.canvas.delete('all')
       self.doc = None
@@ -737,31 +728,34 @@ class pdfpreview(ScrollFrame):
       self.setpages(self.canvas.winfo_width(), self.canvas.winfo_height())
 
    def setpages(self, w, h):
-      ypos = 0
-      self.pages=[]
-      for im1 in self.pageimages:
-         ih = im1.height 
-         iw = im1.width
-         nw = w      #new width
-         ratio = nw/iw
-         nh = int(ratio * ih)
-         im2 = im1.resize((nw,nh))
-         buf = io.BytesIO()
-         im2.save(buf, format='PPM')
-         self.pages.append(PIL.ImageTk.PhotoImage(data=buf.getvalue()))
-         ypos = ypos + nh
-      ypos = 0
-      if len(self.images) > 0:
-         for i in range(len(self.images)):
-            self.canvas.itemconfig(self.images[i],image=self.pages[i])
-            self.canvas.moveto(self.images[i],0, ypos)
-            ypos = ypos + self.pages[i].height()
-      else:
-         for p in self.pages:
-            ih = p.height()
-            self.images.append(self.canvas.create_image((0,ypos),anchor='nw',image=p))
-            ypos = ypos + ih
-      self.canvas.config(width=w,height=h,scrollregion=(0,0,w,ypos))
+      try:
+         ypos = 0
+         self.pages=[]
+         for im1 in self.pageimages:
+            ih = im1.height 
+            iw = im1.width
+            nw = w      #new width
+            ratio = nw/iw
+            nh = int(ratio * ih)
+            im2 = im1.resize((nw,nh))
+            buf = io.BytesIO()
+            im2.save(buf, format='PPM')
+            self.pages.append(PIL.ImageTk.PhotoImage(data=buf.getvalue()))
+            ypos = ypos + nh
+         ypos = 0
+         if len(self.images) > 0:
+            for i in range(len(self.images)):
+               self.canvas.itemconfig(self.images[i],image=self.pages[i])
+               self.canvas.moveto(self.images[i],0, ypos)
+               ypos = ypos + self.pages[i].height()
+         else:
+            for p in self.pages:
+               ih = p.height()
+               self.images.append(self.canvas.create_image((0,ypos),anchor='nw',image=p))
+               ypos = ypos + ih
+         self.canvas.config(width=w,height=h,scrollregion=(0,0,w,ypos))
+      except:  #TODO: do something smarter than just quitting
+         pass
 
    def resize_canvas(self, e):
       self.setpages(e.width-2, e.height-2) #-2 for border
@@ -772,6 +766,18 @@ class noviewerpreview(ScrollFrame):
 
    def clear(self):
       self.canvas.delete('all')
+
+class workitem(): #this is a filename and associated data
+   parentframe = None  #set during tkinter window initialization
+   def __init__(self, f):
+      self.filename = f
+      self.previewer = selectviewer(self.filename)
+      self.frame = None
+   def getframe(self):
+      print(self.filename)
+      if self.frame == None:
+         self.frame = self.previewer(workitem.parentframe, self.filename)
+      return self.frame
 
 class dirlistpanel(tk.Frame):
    def __init__(self, c, config):
@@ -940,13 +946,18 @@ class dirlistpanel(tk.Frame):
 
 
 #manipulation routines return True if display should change
+#contains items of 'workitem'.
 class worklist():
    def __init__(self):
       self.list1 = [] #new files added since program started
-      self.list2 = [] #list of all files
+      self.list2 = [] #list of all files in current directory
       self.wlist = self.list1
       self.position = 0
       self.lock = threading.Lock()
+   class listtype():
+      def __init__(self):
+         self.fname = ""
+         self.window = None
    
    def switch(self, isall): #toggle to other list
       if isall:  #set to all files
@@ -1025,13 +1036,12 @@ class worklist():
 
    def current(self):
       if self.position == 0:
-         return ""
+         return None
       else:
          return self.wlist[self.position - 1]
       
 class eventhandle(watchdog.events.FileSystemEventHandler):
-   work = None
-   def setclass(self, c):
+   def __init__(self, c):
       self.ourclass = c
 
 #this is the move after the browser finishes download
@@ -1243,6 +1253,7 @@ def arguments(config):
           os.path.expanduser(args.destdirtree),args.iconic)
 
 def main():
+   initglobals()
    config = configfile()
    (srcdir, destdirtree, iconic) = arguments(config)
    sig = sighandle()  #catch ctrl-c to exit
