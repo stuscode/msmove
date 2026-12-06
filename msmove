@@ -13,6 +13,7 @@ import PIL.ImageTk
 #from PIL import Image, ImageTk
 import shutil
 import signal
+import tarfile #for tar previewer
 import threading
 import time
 import tkinter as tk
@@ -44,8 +45,8 @@ def initglobals():
    EXTENSIONMAP = {
        pdfpreview  : ['pdf', 'ps'],
        tarpreview  : ['tar', 'tar.gz', 'tar.bz2', 'tar.Z', 'tar.xz', 'txz', 
-                      'tgz', 'zip', 'zipx', 'rar', '7z', '.ar', '.cpio', 
-                      '.iso', 's7z', 'rpm', '.jar' ],
+                      'tgz', 'zip', 'zipx', 'rar', '7z', 'ar', 'cpio', 
+                      'iso', 's7z', 'rpm', 'jar' ],
        txtpreview  : programming_language_extensions,
        moviepreview: ['mp4', 'mov', 'avi', 'wmv', 'flv', 'webm', 'mkv', 
                       'ogv', 'vob', 'qt'],
@@ -653,30 +654,35 @@ class yearsel(tk.Entry):
 #      self.canvas.setfile(file)
 
 class ScrollFrame(tk.Frame):
-   def __init__(self, c):
+   def __init__(self, c, widgettype, **widget_options):
       super().__init__(c)
       self.grid_rowconfigure(0,weight=1)
       self.grid_columnconfigure(0,weight=1)
-      self.canvas = tk.Canvas(self)
-      self.canvas.grid(row=0,column=0,sticky='nsew')
+      self.widget = widgettype(self, **widget_options)
       self.vscroll = ttk.Scrollbar(self,orient=tk.VERTICAL,
-                                   command=self.canvas.yview)
-      self.canvas['yscrollcommand'] = self.vscroll.set
-      self.vscroll.grid(row=0,column=1,sticky='ns')
+                                   command=self.widget.yview)
       self.hscroll = ttk.Scrollbar(self,orient=tk.HORIZONTAL,
-                                   command=self.canvas.xview)
-      self.canvas['xscrollcommand'] = self.hscroll.set
-      self.hscroll.grid(row=1,column=0,sticky='ew')
+                                   command=self.widget.xview)
+      self.widget.configure(yscrollcommand=self.vscroll.set, 
+                            xscrollcommand=self.hscroll.set   )
+      self.widget.bind("<MouseWheel>", on_mousewheel)
+      self.widget.bind("<Button-4>", lambda event: self.widget.yview_scroll(-1, "units"))
+      self.widget.bind("<Button-5>", lambda event: self.widget.yview_scroll(1, "units"))
+      if isinstance(self.widget, tk.Canvas):
+         self.widget.bind("<Configure>", self.resize_canvas)
+
       self.clear()
-      self.canvas.bind("<MouseWheel>", on_mousewheel)
-      self.canvas.bind("<Button-4>", lambda event: self.canvas.yview_scroll(-1, "units"))
-      self.canvas.bind("<Button-5>", lambda event: self.canvas.yview_scroll(1, "units"))
-      self.canvas.bind("<Configure>", self.resize_canvas)
+      self.vscroll.grid(row=0,column=1,sticky='ns')
+      self.hscroll.grid(row=1,column=0,sticky='ew')
+      self.widget.grid(row=0,column=0,sticky='nsew')
 
    def clear(self):
-      self.canvas.delete('all')
+      if isinstance(self.widget, tk.Canvas):
+         self.widget.delete('all')
+      elif isinstance(self.widget, tk.Text):
+         self.widget.delete("1.0", tk.END)
    def resize_canvas(self, e):
-      self.canvas.resize_canvas(e)
+      self.widget.resize_canvas(e)
 
 
 class nonepreview(tk.Frame):
@@ -687,10 +693,30 @@ class nonepreview(tk.Frame):
 class imagepreview(tk.Frame):
    def __init__(self, c, f):
       super().__init__(c)
+      self.image = PIL.Image.open(f)
+      self.ibits = PIL.ImageTk.PhotoImage(self.image) #self to keep it
+      self.label = tk.Label(self, image=self.ibits)
+      self.label.grid(row=0,column=0,sticky='nsew')
+      self.bind("<Configure>", self.resize_to_fit)
 
-class txtpreview(tk.Frame):
+   def resize_to_fit(self,event):
+      width, height = event.width, event.height
+      if width <= 1 or height <= 1:
+          return
+      resized = self.image.copy()
+      resized.thumbnail((width, height), PIL.Image.Resampling.LANCZOS)
+
+      self.ibits = PIL.ImageTk.PhotoImage(resized)
+      self.label.configure(image=self.ibits)
+
+class txtpreview(ScrollFrame):
    def __init__(self, c, f):
-      super().__init__(c)
+      super().__init__(c, tk.Text, wrap="none")
+      contents = pathlib.Path(f).read_text(encoding="utf-8")
+      self.widget.insert("1.0", contents)
+      self.widget.configure(state="disabled")
+   def resize_canvas(self, e):
+      pass
 
 #opencv
 class moviepreview(tk.Frame):
@@ -699,20 +725,28 @@ class moviepreview(tk.Frame):
 
 #display list of files in the archive
 #also do compressed tar files
-class tarpreview(tk.Frame):
+class tarpreview(ScrollFrame):
    def __init__(self, c, f):
-      super().__init__(c)
+      super().__init__(c, tk.Text, wrap="none")
+      print('tarfile' + f)
+      with tarfile.open(f, "r:*") as arch:
+         for af in arch.getmembers():
+            self.widget.insert(tk.END, af.name)
+            self.widget.insert(tk.END, "\n")
+   def resize_canvas(self, e):
+      pass
+
 
 class pdfpreview(ScrollFrame):
    def __init__(self, c, f):
-      super().__init__(c)
+      super().__init__(c, tk.Canvas)
 #TODO: change this around with pagination and don't render pages until asked for
       self.filename = f
       self.setfile(f)
 
 #the class instance used to be used for all files, now it is one instance per file and this is not used.   keeping it for reference as something might change
    def clear(self):
-      self.canvas.delete('all')
+      self.widget.delete('all')
       self.doc = None
       self.images=[]
       self.pageimages=[]
@@ -725,7 +759,8 @@ class pdfpreview(ScrollFrame):
          pix = p.get_pixmap()
          self.pageimages.append(PIL.Image.open(io.BytesIO(pix.pil_tobytes('ppm'))))
       self.images = [] #clear this
-      self.setpages(self.canvas.winfo_width(), self.canvas.winfo_height())
+      self.setpages(self.widget.winfo_width(), self.widget.winfo_height())
+      print(self.widget.winfo_width(), self.widget.winfo_height())
 
    def setpages(self, w, h):
       try:
@@ -745,27 +780,21 @@ class pdfpreview(ScrollFrame):
          ypos = 0
          if len(self.images) > 0:
             for i in range(len(self.images)):
-               self.canvas.itemconfig(self.images[i],image=self.pages[i])
-               self.canvas.moveto(self.images[i],0, ypos)
+               self.widget.itemconfig(self.images[i],image=self.pages[i])
+               self.widget.moveto(self.images[i],0, ypos)
                ypos = ypos + self.pages[i].height()
          else:
             for p in self.pages:
                ih = p.height()
-               self.images.append(self.canvas.create_image((0,ypos),anchor='nw',image=p))
+               self.images.append(self.widget.create_image((0,ypos),anchor='nw',image=p))
                ypos = ypos + ih
-         self.canvas.config(width=w,height=h,scrollregion=(0,0,w,ypos))
-      except:  #TODO: do something smarter than just quitting
+         self.widget.config(width=w,height=h,scrollregion=(0,0,w,ypos))
+      except Exception as e:  #TODO: do something smarter than just quitting
+         print(e)
          pass
 
    def resize_canvas(self, e):
       self.setpages(e.width-2, e.height-2) #-2 for border
-
-class noviewerpreview(ScrollFrame):
-   def __init__(self, c):
-      super().__init__(c)
-
-   def clear(self):
-      self.canvas.delete('all')
 
 class workitem(): #this is a filename and associated data
    parentframe = None  #set during tkinter window initialization
@@ -1001,7 +1030,7 @@ class worklist():
          if e in self.list1:
             list1.remove(e)
          if e in self.list2:
-            list2.remove(e)
+            self.list2.remove(e)
          if self.position > len(self.wlist):
             self.position = len(self.wlist)
          return True
